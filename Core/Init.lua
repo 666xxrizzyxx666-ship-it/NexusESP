@@ -130,4 +130,35 @@ function Init.Run()
     _I("fb", Fb, d); _I("nf", Nf, d)
     _I("gm", Gm, d)
     _I("pk", PK, d); _I("sm", SM, d); _I("ks", KS, d); _I("gb", GB, d)
-    _I("th", Th, d); _I("an", An, d); _I("fw", Fw, d); _I("wm", Wm, d); _I("nt", Nt, d
+    _I("th", Th, d); _I("an", An, d); _I("fw", Fw, d); _I("wm", Wm, d); _I("nt", Nt, d)
+
+    if getgenv then
+        getgenv().NexusESP = {
+            V = "3.0.0", M = M, L = L, D = d,
+            S = S, E = E, T = T, Me = Me, DP = DP, GR = GR, CW = CW,
+            C = C, P = P, U = U, F = F, Up = Up,
+            PK = PK, SM = SM, KS = KS, GB = GB,
+            Dt = Dt, Ad = Ad, Th = Th, An = An, Nt = Nt,
+            Firebase = F, PanicKey = PK, StealthMode = SM, KeySystem = KS,
+            DrawingPool = DP, GuiRegistry = GR, Config = C, Profiles = P, Utils = U,
+            Modules = M,
+        }
+    end
+
+    local ok, fail = 0, 0
+    for _, v in pairs(L) do
+        if v then ok = ok + 1 else fail = fail + 1 end
+    end
+    print(("[N] %d/%d"):format(ok, ok + fail))
+    return M
+end
+
+function Init.Shutdown()
+    for _, mod in pairs(M) do
+        if type(mod.Disable) == "function" then pcall(mod.Disable) end
+    end
+    local gr = M["gr"]
+    if gr and type(gr.DestroyAll) == "function" then pcall(gr.DestroyAll) end
+end
+
+return Init
