@@ -173,3 +173,225 @@ local function drawSkeleton(d, char, col)
                     line.Color = col
                     line.Thickness = 1
                     line.Visible = true
+                else
+                    line.Visible = false
+                end
+            else
+                line.Visible = false
+            end
+        else
+            line.Visible = false
+        end
+    end
+end
+
+local function drawTracer(d, bb, col)
+    local cam = workspace.CurrentCamera
+    if not cam then return end
+    local vp = cam.ViewportSize
+    d.tr.From = Vector2.new(vp.X/2, vp.Y)
+    d.tr.To = Vector2.new(bb.cx, bb.botY)
+    d.tr.Color = col
+    d.tr.Thickness = 1
+    d.tr.Visible = true
+end
+
+local function drawHealth(d, bb, hum)
+    local maxHp = hum.MaxHealth
+    local hp = hum.Health
+    if maxHp <= 0 then maxHp = 100 end
+    if hp < 0 then hp = 0 end
+    local pct = hp / maxHp
+    local col = Utils and Utils.GetHealthColor(pct) or Color3.fromRGB(74,222,128)
+    local x = bb.x - 4
+    d.hbar.From = Vector2.new(x, bb.botY)
+    d.hbar.To = Vector2.new(x, bb.botY - bb.height * pct)
+    d.hbar.Color = col
+    d.hbar.Thickness = 3
+    d.hbar.Visible = true
+end
+
+local function updateChams(d, player, col)
+    local char = player.Character
+    if not char then
+        if d.highlight then d.highlight.Enabled = false end
+        return
+    end
+    if not d.highlight then
+        pcall(function()
+            local h = Instance.new("Highlight")
+            h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+            h.FillTransparency = 1
+            h.OutlineTransparency = 0
+            h.Parent = char
+            d.highlight = h
+        end)
+    else
+        if d.highlight.Parent ~= char then
+            pcall(function() d.highlight.Parent = char end)
+        end
+    end
+    if d.highlight then
+        if opt.ChamsStyle == "Filled" then
+            d.highlight.FillTransparency = 0.5
+        else
+            d.highlight.FillTransparency = 1
+        end
+        d.highlight.FillColor = col
+        d.highlight.OutlineColor = col
+        d.highlight.Enabled = true
+    end
+end
+
+local function renderPlayer(player, d)
+    if DrawingPool and not DrawingPool.ShouldDraw() then
+        hide(d)
+        return
+    end
+    local char = player.Character
+    if not char then hide(d) return end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not root or not hum or hum.Health <= 0 then hide(d) return end
+    local cam = workspace.CurrentCamera
+    if not cam then hide(d) return end
+    local sp, on, z = cam:WorldToViewportPoint(root.Position)
+    if not on or z <= 0 then hide(d) return end
+
+    local myRoot = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+    local dist = myRoot and math.floor((root.Position - myRoot.Position).Magnitude) or 9999
+    if dist > opt.MaxDist then hide(d) return end
+
+    local col = getColor(player)
+    if not col then hide(d) return end
+
+    local bb = Utils and Utils.GetBoundingBox(char) or nil
+    if not bb then hide(d) return end
+
+    if opt.Box then
+        if opt.BoxStyle == "CornerBox" then drawCorner(d, bb, col)
+        else drawBox(d, bb, col) end
+    else
+        for i = 1, 4 do d.box[i].Visible = false end
+        for i = 1, 8 do d.cor[i].Visible = false end
+    end
+
+    if opt.Skeleton then drawSkeleton(d, char, col)
+    else for i = 1, MAX_BONES do d.sk[i].Visible = false end end
+
+    if opt.Tracers then drawTracer(d, bb, col)
+    else d.tr.Visible = false end
+
+    if opt.Name then
+        d.name.Text = player.DisplayName
+        d.name.Color = col
+        d.name.Position = Vector2.new(bb.cx, bb.y - 16)
+        d.name.Visible = true
+    else
+        d.name.Visible = false
+    end
+
+    if opt.Health then drawHealth(d, bb, hum)
+    else d.hbar.Visible = false end
+
+    if opt.Distance then
+        d.dist.Text = dist .. "m"
+        d.dist.Color = col
+        d.dist.Position = Vector2.new(bb.cx, bb.botY + 3)
+        d.dist.Visible = true
+    else
+        d.dist.Visible = false
+    end
+
+    if opt.Weapon then
+        local tool = char:FindFirstChildOfClass("Tool")
+        if tool then
+            d.weap.Text = "[" .. tool.Name .. "]"
+            d.weap.Color = col
+            d.weap.Position = Vector2.new(bb.cx, bb.botY + (opt.Distance and 18 or 3))
+            d.weap.Visible = true
+        else
+            d.weap.Visible = false
+        end
+    else
+        d.weap.Visible = false
+    end
+
+    if opt.Chams then updateChams(d, player, col)
+    else
+        if d.highlight then d.highlight.Enabled = false end
+    end
+end
+
+local function anyEnabled()
+    return opt.Box or opt.Skeleton or opt.Tracers or opt.Name or opt.Health or opt.Distance or opt.Weapon or opt.Chams
+end
+
+local function onRender()
+    if not opt.Enabled or not anyEnabled() then return end
+    for player, d in pairs(playerData) do
+        if not player or not player.Parent then
+            remove(d)
+            playerData[player] = nil
+        else
+            pcall(renderPlayer, player, d)
+        end
+    end
+end
+
+local function addPlayer(p)
+    if playerData[p] then return end
+    playerData[p] = createDrawings()
+    p.CharacterRemoving:Connect(function()
+        if playerData[p] then hide(playerData[p]) end
+    end)
+end
+
+local function removePlayer(p)
+    if playerData[p] then
+        remove(playerData[p])
+        playerData[p] = nil
+    end
+end
+
+function ESP.Init(deps)
+    Utils = deps and deps.Utils
+    DrawingPool = deps and deps.DrawingPool
+    Config = deps and deps.Config
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LP then addPlayer(p) end
+    end
+    Players.PlayerAdded:Connect(function(p)
+        if p ~= LP then addPlayer(p) end
+    end)
+    Players.PlayerRemoving:Connect(removePlayer)
+end
+
+function ESP.Enable()
+    opt.Enabled = true
+    if not conn then
+        conn = RunService.RenderStepped:Connect(onRender)
+    end
+end
+
+function ESP.Disable()
+    opt.Enabled = false
+    for _, d in pairs(playerData) do hide(d) end
+    if conn then conn:Disconnect() conn = nil end
+end
+
+function ESP.Toggle()
+    if opt.Enabled then ESP.Disable() else ESP.Enable() end
+end
+
+function ESP.SetOption(k, v)
+    opt[k] = v
+    if k == "Enabled" and not v then
+        for _, d in pairs(playerData) do hide(d) end
+    end
+end
+
+function ESP.GetOption(k) return opt[k] end
+function ESP.IsEnabled() return opt.Enabled end
+
+return ESP
