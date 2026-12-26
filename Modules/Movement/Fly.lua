@@ -82,4 +82,51 @@ function Fly._start()
         local vel = Vector3.zero
         if UIS:IsKeyDown(Enum.KeyCode.W) then vel = vel + cf.LookVector end
         if UIS:IsKeyDown(Enum.KeyCode.S) then vel = vel - cf.LookVector end
-        if UIS:IsKeyDown(Enum.KeyCode.A) then vel = vel - cf.Right
+        if UIS:IsKeyDown(Enum.KeyCode.A) then vel = vel - cf.RightVector end
+        if UIS:IsKeyDown(Enum.KeyCode.D) then vel = vel + cf.RightVector end
+        if keys.up then vel = vel + Vector3.new(0,1,0) end
+        if keys.down then vel = vel - Vector3.new(0,1,0) end
+
+        if vel.Magnitude > 0 then vel = vel.Unit * speed end
+        bv.Velocity = vel
+
+        if bg then
+            local yaw = math.atan2(-cf.LookVector.X, -cf.LookVector.Z)
+            bg.CFrame = CFrame.new(r.Position) * CFrame.Angles(0, yaw, 0)
+        end
+    end)
+end
+
+function Fly._stop()
+    if conn then conn:Disconnect() conn = nil end
+    if bv then bv:Destroy() bv = nil end
+    if bg then bg:Destroy() bg = nil end
+    local hum = getHum()
+    if hum then hum.PlatformStand = false end
+end
+
+function Fly.Enable()
+    if enabled then return end
+    enabled = true
+    Fly._start()
+end
+
+function Fly.Disable()
+    if not enabled then return end
+    enabled = false
+    Fly._stop()
+    keys.up = false
+    keys.down = false
+end
+
+function Fly.Toggle()
+    if enabled then Fly.Disable() else Fly.Enable() end
+end
+
+function Fly.IsEnabled() return enabled end
+
+function Fly.SetSpeed(v)
+    speedOverride = v
+end
+
+return Fly
