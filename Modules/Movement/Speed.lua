@@ -1,65 +1,68 @@
--- ══════════════════════════════════════════════════════
---   NexusESP v3.0.0 — Modules/Movement/Speed.lua
---   📁 Dossier : Modules/Movement/
---   Rôle : Speed hack indétectable
--- ══════════════════════════════════════════════════════
-
 local Speed = {}
 
 local Players = game:GetService("Players")
-local LP      = Players.LocalPlayer
+local RunService = game:GetService("RunService")
+local LP = Players.LocalPlayer
 
-local Config  = nil
+local Config, CW
 local enabled = false
-local original = 16
+local original = nil
+local conn = nil
 
-local function getHumanoid()
-    local char = LP.Character
-    if not char then return nil end
-    return char:FindFirstChildOfClass("Humanoid")
+local function getHum()
+    local c = LP.Character
+    return c and c:FindFirstChildOfClass("Humanoid")
 end
 
 function Speed.Init(deps)
-    Config = deps.Config or Config
-
-    -- Reset si le personnage respawn
-    LP.CharacterAdded:Connect(function(char)
-        if enabled then
-            task.wait(0.5)
-            Speed._apply()
-        end
-    end)
-
-    task.defer(function()end)
+    Config = deps and deps.Config
+    CW = deps and deps.CharacterWatcher
+    if CW then
+        CW.OnAdded(function()
+            if enabled then
+                task.wait(0.1)
+                Speed._apply()
+            end
+        end)
+    end
 end
 
 function Speed._apply()
-    local cfg = Config and Config.Current and Config.Current.Speed
-    local hum = getHumanoid()
+    if not enabled then return end
+    local hum = getHum()
     if not hum then return end
-
-    original = hum.WalkSpeed
-    hum.WalkSpeed = cfg and cfg.Value or 32
+    if original == nil then original = hum.WalkSpeed end
+    local cfg = Config and Config.Current and Config.Current.Speed
+    local target = cfg and cfg.Value or 32
+    local ok = pcall(function() hum.WalkSpeed = target end)
+    if not ok then
+        conn = RunService.Heartbeat:Connect(function()
+            if not enabled then return end
+            local h = getHum()
+            if h then pcall(function() h.WalkSpeed = target end) end
+        end)
+    end
 end
 
 function Speed._reset()
-    local hum = getHumanoid()
-    if not hum then return end
-    hum.WalkSpeed = original
+    if conn then conn:Disconnect() conn = nil end
+    local hum = getHum()
+    if hum and original ~= nil then
+        pcall(function() hum.WalkSpeed = original end)
+    end
+    original = nil
 end
 
 function Speed.Enable()
     if enabled then return end
     enabled = true
     Speed._apply()
-    task.defer(function()end)
 end
 
 function Speed.Disable()
     if not enabled then return end
     enabled = false
     Speed._reset()
-    task.defer(function()end)
 end
 
 function Speed.Toggle()
@@ -67,8 +70,8 @@ function Speed.Toggle()
 end
 
 function Speed.SetValue(v)
-    local hum = getHumanoid()
-    if hum and enabled then hum.WalkSpeed = v end
+    local hum = getHum()
+    if hum and enabled then pcall(function() hum.WalkSpeed = v end) end
 end
 
 function Speed.SetSpeed(v) Speed.SetValue(v) end
