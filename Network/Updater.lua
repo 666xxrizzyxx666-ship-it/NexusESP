@@ -17,4 +17,35 @@ end
 function Updater.Init() end
 
 function Updater.Check(currentVersion)
-    local Firebase = getgenv and getgenv().
+    local Firebase = getgenv and getgenv().NexusESP and getgenv().NexusESP.Firebase
+    if not Firebase or not Firebase.IsConnected or not Firebase.IsConnected() then
+        return
+    end
+    local latest = Firebase.GetLatestVersion and Firebase.GetLatestVersion()
+    if not latest then return end
+    local diff = compareVersions(latest, currentVersion)
+    if diff > 0 then
+        warn("[Updater] Mise à jour : v" .. latest .. " (actuelle : v" .. currentVersion .. ")")
+    end
+end
+
+function Updater.HotReload()
+    if not game.HttpGet then
+        warn("[Updater] HttpGet indisponible")
+        return
+    end
+    if not loadstring then
+        warn("[Updater] loadstring indisponible")
+        return
+    end
+    local ok, err = pcall(function()
+        local fn = loadstring(game:HttpGet(REPO .. "Main.lua", true), "Main.lua")
+        if not fn then error("loadstring a échoué") end
+        fn()
+    end)
+    if not ok then
+        warn("[Updater] Hot reload échoué : " .. tostring(err))
+    end
+end
+
+return Updater
